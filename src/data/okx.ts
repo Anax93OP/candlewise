@@ -24,8 +24,13 @@ interface OkxResponse {
   data?: string[][];
 }
 
-export async function loadOkx(ticker: string, interval: Interval, signal: AbortSignal): Promise<LoadedSeries> {
-  const instId = `${ticker.replace(/USDT$/, '')}-USDT`;
+export async function loadOkx(
+  ticker: string,
+  interval: Interval,
+  signal: AbortSignal,
+  options?: { instId?: string; detail?: string; sourceName?: string },
+): Promise<LoadedSeries> {
+  const instId = options?.instId ?? `${ticker.replace(/USDT$/, '')}-USDT`;
   const bar = BAR[interval];
   const rows: string[][] = [];
   let after = '';
@@ -44,9 +49,9 @@ export async function loadOkx(ticker: string, interval: Interval, signal: AbortS
   return {
     bars,
     meta: {
-      sourceName: 'OKX',
+      sourceName: options?.sourceName ?? 'OKX',
       label: 'Connecting',
-      detail: 'OKX spot public market data. Daily and longer candles use the UTC session. Exchange volume.',
+      detail: options?.detail ?? 'OKX spot public market data. Daily and longer candles use the UTC session. Exchange volume.',
       volumeKind: 'exchange',
       ohlc: true,
     },

@@ -32,7 +32,25 @@ export function formatVolume(value: number): string {
   return value.toFixed(2);
 }
 
+export function contractLabel(symbol: SymbolInfo): string | null {
+  if (symbol.unavailable) return 'No free feed';
+  if (symbol.contract === 'perp') return 'Perp';
+  if (symbol.contract === 'delivery' && symbol.expiry) {
+    const prefix = symbol.tenor === 'month' || symbol.tenor === 'next-month' ? 'Monthly' : 'Quarterly';
+    return `${prefix} · ${formatExpiry(symbol.expiry)}`;
+  }
+  if (symbol.market === 'crypto') return 'Spot';
+  return null;
+}
+
+function formatExpiry(sec: number): string {
+  const date = new Date(sec * 1000);
+  const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  return `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}`;
+}
+
 export function displayTicker(symbol: SymbolInfo): string {
+  if (symbol.ticker.includes('/')) return symbol.ticker;
   if (symbol.market === 'crypto' && symbol.ticker.endsWith('USDT')) {
     return `${symbol.ticker.slice(0, -4)}/USDT`;
   }

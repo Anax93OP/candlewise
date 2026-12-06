@@ -8,6 +8,8 @@ export interface SeriesMeta {
   detail: string;
   volumeKind: VolumeKind;
   ohlc: boolean;
+  /** Mark price and funding, when the same venue published them. */
+  aux?: string;
 }
 
 export type LiveEvent =

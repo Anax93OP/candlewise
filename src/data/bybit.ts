@@ -4,7 +4,8 @@ import { openSocket } from './socket';
 import type { LoadedSeries } from './types';
 
 const HOSTS = ['https://api.bybit.com', 'https://api.bytick.com'];
-const STREAMS = ['wss://stream.bybit.com/v5/public/spot', 'wss://stream.bytick.com/v5/public/spot'];
+
+export type BybitCategory = 'spot' | 'linear' | 'inverse';
 
 const INTERVAL: Record<Interval, string> = {
   '1m': '1',
@@ -24,15 +25,22 @@ interface KlineResponse {
   result?: { list?: string[][] };
 }
 
-export async function loadBybit(ticker: string, interval: Interval, signal: AbortSignal): Promise<LoadedSeries> {
+export async function loadBybit(
+  ticker: string,
+  interval: Interval,
+  signal: AbortSignal,
+  category: BybitCategory = 'spot',
+  detail?: string,
+): Promise<LoadedSeries> {
   let lastError: Error | null = null;
   let hostUsed = HOSTS[0];
   let rows: string[][] | null = null;
   for (const host of HOSTS) {
     try {
       const body = await getJson<KlineResponse>(
-        `${host}/v5/market/kline?category=spot&symbol=${encodeURIComponent(ticker)}&interval=${INTERVAL[interval]}&limit=1000`,
+        `${host}/v5/market/kline?category=${category}&symbol=${encodeURIComponent(ticker)}&interval=${INTERVAL[interval]}&limit=1000`,
         signal,
+        category === 'spot' ? 12000 : 6000,
       );
       if (body.retCode !== 0 || !body.result?.list?.length) {
         throw new Error(body.retMsg || 'Bybit returned no candles.');
@@ -48,13 +56,14 @@ export async function loadBybit(ticker: string, interval: Interval, signal: Abor
   if (!rows) throw lastError ?? new Error('Bybit failed.');
   const bars = rows.map(parseRow).filter((bar): bar is Bar => bar != null).sort((a, b) => a.time - b.time);
   if (bars.length < 2) throw new Error('Bybit returned no candles.');
-  const stream = hostUsed.includes('bytick') ? STREAMS[1] : STREAMS[0];
+  const streamHost = hostUsed.includes('bytick') ? 'wss://stream.bytick.com' : 'wss://stream.bybit.com';
+  const stream = `${streamHost}/v5/public/${category}`;
   return {
     bars,
     meta: {
-      sourceName: 'Bybit',
+      sourceName: category === 'spot' ? 'Bybit' : 'Bybit futures',
       label: 'Connecting',
-      detail: 'Bybit spot public market data. Exchange volume.',
+      detail: detail ?? 'Bybit spot public market data. Exchange volume.',
       volumeKind: 'exchange',
       ohlc: true,
     },

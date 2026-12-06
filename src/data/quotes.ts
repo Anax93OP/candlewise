@@ -1,5 +1,6 @@
 import type { Quote, SymbolInfo } from '../types';
 import { biquoteQuotes } from './biquote';
+import { futuresQuotes } from './futures';
 import { finite, getJson } from './http';
 
 interface Ticker {
@@ -11,17 +12,22 @@ interface Ticker {
 
 export async function loadQuotes(symbols: SymbolInfo[], signal: AbortSignal): Promise<Map<string, Quote>> {
   const quotes = new Map<string, Quote>();
-  const crypto = symbols.filter((symbol) => symbol.market === 'crypto');
+  const crypto = symbols.filter((symbol) => symbol.market === 'crypto' && (symbol.contract ?? 'spot') === 'spot');
+  const futures = symbols.filter((symbol) => symbol.contract === 'perp' || symbol.contract === 'delivery');
   const indicative = symbols.filter((symbol) => symbol.market === 'forex' || symbol.market === 'commodity');
-  const [cryptoMap, fxMap] = await Promise.all([
+  const [cryptoMap, fxMap, futuresMap] = await Promise.all([
     cryptoQuotes(crypto, signal),
     indicative.length
       ? biquoteQuotes(indicative.map((symbol) => symbol.ticker), signal).catch(() => new Map<string, Quote>())
       : Promise.resolve(new Map<string, Quote>()),
+    futures.length ? futuresQuotes(futures, signal).catch(() => new Map()) : Promise.resolve(new Map()),
   ]);
   for (const symbol of crypto) {
     const quote = cryptoMap.get(symbol.ticker);
     if (quote) quotes.set(symbol.id, quote);
+  }
+  for (const [id, quote] of futuresMap) {
+    quotes.set(id, { ...quote, closed: false });
   }
   for (const symbol of indicative) {
     const quote = fxMap.get(symbol.ticker);
