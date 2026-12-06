@@ -94,11 +94,13 @@ function normalizeIndicators(raw: unknown): IndicatorInstance[] {
   return [];
 }
 
-function openDb(): Promise<IDBDatabase> {
+export function openCandleDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      if (!db.objectStoreNames.contains('drawings')) db.createObjectStore('drawings');
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -107,7 +109,7 @@ function openDb(): Promise<IDBDatabase> {
 
 export async function saveSeriesCache(key: string, bars: Bar[], meta: SeriesMeta): Promise<void> {
   try {
-    const db = await openDb();
+    const db = await openCandleDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).put({ savedAt: Date.now(), bars, meta } satisfies CacheRecord, key);
@@ -122,7 +124,7 @@ export async function saveSeriesCache(key: string, bars: Bar[], meta: SeriesMeta
 
 export async function readSeriesCache(key: string): Promise<CacheRecord | null> {
   try {
-    const db = await openDb();
+    const db = await openCandleDb();
     const record = await new Promise<CacheRecord | null>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
       const request = tx.objectStore(STORE).get(key);

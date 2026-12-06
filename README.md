@@ -27,6 +27,8 @@ Preview is at http://127.0.0.1:4173/candlewise/.
 
 Indicators is a searchable list of overlays and panes. Add as many as you want, including more than one of the same study, then edit inputs and colors or hide and remove them. The layout is saved in this browser.
 
+Drawings (trend line, ray, horizontal and vertical lines, Fibonacci retracement, rectangle, and text) are stored per symbol in this browser. They stay put when you pan, zoom, or change timeframe.
+
 ## Data
 
 Only sources that answer a browser `fetch` (CORS) are used. If a feed is missing, the chart says so. Nothing is filled in with sample prices.

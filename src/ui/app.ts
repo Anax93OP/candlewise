@@ -6,7 +6,9 @@ import { loadQuotes } from '../data/quotes';
 import { testAlphaVantage } from '../data/alphavantage';
 import { finnhubQuote } from '../data/finnhub';
 import { testTwelveData } from '../data/twelvedata';
+import { loadDrawings, saveDrawings } from '../draw/persist';
 import { renderIndicatorDialog } from './indicator-dialog';
+import { mountDrawBar } from './draw-bar';
 import { refreshFuturesCatalog } from '../futures-catalog';
 import { refreshTrackedPerps, trackedMatchForListed } from '../tracked-perps';
 import { contractLabel, decimalsFor, displayTicker, escapeHtml, formatPct, formatPrice } from '../format';
@@ -96,6 +98,9 @@ export function startApp(root: HTMLElement): void {
     themeColors(prefs.theme),
   );
 
+  mountDrawBar(root.querySelector<HTMLElement>('#chart')!, chart, (state) => {
+    void saveDrawings(state.symbolId, state.drawings);
+  });
   applyTheme(prefs.theme);
   renderControls();
   renderWatch();
@@ -382,6 +387,7 @@ export function startApp(root: HTMLElement): void {
     liveAbort.abort();
     loadAbort = new AbortController();
     const signal = loadAbort.signal;
+    chart.armDrawings(item.id);
     showOverlay('Loading ' + displayTicker(item) + '…');
     badge.textContent = 'Loading';
     badge.title = '';
@@ -391,12 +397,15 @@ export function startApp(root: HTMLElement): void {
       const loaded = await loadSeries(item, prefs.interval, prefs.keys, signal);
       if (signal.aborted) return;
       current = loaded;
+      const drawings = await loadDrawings(item.id);
+      if (signal.aborted || symbol.id !== item.id) return;
       hideOverlay();
       setBadge(loaded.meta.sourceName, loaded.meta.label, loaded.meta.detail);
       setAux(loaded.meta.aux);
       setHeadline(loaded.meta.headline);
       renderControls();
       pushModel(preserveRange);
+      chart.showDrawings(item.id, drawings);
       liveAbort = new AbortController();
       const liveSignal = liveAbort.signal;
       loaded.start((event) => {
@@ -431,6 +440,7 @@ export function startApp(root: HTMLElement): void {
       badge.textContent = error instanceof FeedUnavailable ? 'No feed' : 'Unavailable';
       badge.title = message;
       chart.setModel(emptyModel(), false);
+      chart.showDrawings(item.id, []);
       renderControls();
     }
   }

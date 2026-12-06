@@ -225,11 +225,50 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   background: var(--panel);
 }
 .chart-host { position: absolute; inset: 0; }
+.draw-bar {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+}
+.draw-bar button, .draw-bar input[type="color"] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text);
+}
+.draw-bar button.on, .draw-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.draw-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.draw-bar input[type="color"] { border: 1px solid var(--line); background: transparent; padding: 3px; }
+.draw-text { position: relative; height: 0; }
+.draw-text input {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: -32px;
+  width: 140px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
 .legend {
   position: absolute;
   z-index: 2;
   top: 8px;
-  left: 8px;
+  left: 52px;
   right: 96px;
   display: flex;
   flex-direction: column;
@@ -357,7 +396,8 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   #watch-toggle { display: none; }
   .badge { margin-left: auto; max-width: none; }
   .aux, .headline { flex: 1 0 100%; max-width: none; white-space: normal; }
-  .legend { right: 72px; font-size: 11px; }
+  .draw-bar { display: none; }
+  .legend { left: 8px; right: 72px; font-size: 11px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
