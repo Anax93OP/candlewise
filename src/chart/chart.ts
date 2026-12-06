@@ -11,13 +11,13 @@ import {
   type HistogramData,
   type IChartApi,
   type ISeriesApi,
-  type LineData,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { formatPrice, formatTick, formatUtc, formatVolume } from '../format';
-import { rsi, stochastic, stochasticRsi } from '../indicators';
-import { closesOf, heikinAshi } from '../transforms';
+import { indicatorDef } from '../indicator/defs';
+import type { IndicatorInstance, PlotSeries } from '../indicator/types';
+import { heikinAshi } from '../transforms';
 import type { Bar, ChartType } from '../types';
 import type { VolumeKind } from '../data/types';
 
@@ -42,7 +42,7 @@ export interface ChartModel {
   ohlc: boolean;
   volumeKind: VolumeKind;
   digits: number;
-  indicators: { rsi: boolean; stoch: boolean; stochRsi: boolean };
+  indicators: IndicatorInstance[];
   theme: ChartTheme;
 }
 
@@ -87,14 +87,7 @@ export class ChartView {
   private model: ChartModel | null = null;
   private price: PriceSeries | null = null;
   private volume: ISeriesApi<'Histogram'> | null = null;
-  private rsiLine: ISeriesApi<'Line'> | null = null;
-  private stochK: ISeriesApi<'Line'> | null = null;
-  private stochD: ISeriesApi<'Line'> | null = null;
-  private stochRsiK: ISeriesApi<'Line'> | null = null;
-  private stochRsiD: ISeriesApi<'Line'> | null = null;
-  private rsiValues: (number | null)[] = [];
-  private stoch = { k: [] as (number | null)[], d: [] as (number | null)[] };
-  private stochRsi = { k: [] as (number | null)[], d: [] as (number | null)[] };
+  private plots: DrawnPlot[] = [];
   private indexByTime = new Map<number, number>();
   private legend: HTMLElement;
 
@@ -168,7 +161,6 @@ export class ChartView {
     if (bar.time === last.time) this.bars[this.bars.length - 1] = bar;
     else this.bars.push(bar);
     this.indexByTime.set(bar.time, this.bars.length - 1);
-    this.computeIndicators();
     this.paintTip();
     this.paintLegend(this.bars.length - 1);
   }
@@ -185,7 +177,6 @@ export class ChartView {
       return;
     }
     this.indexByTime = new Map(this.bars.map((bar, index) => [bar.time, index]));
-    this.computeIndicators();
     const theme = this.model.theme;
     const shown = this.shownBars();
     const digits = this.model.digits;
@@ -230,28 +221,7 @@ export class ChartView {
       this.price.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
     }
 
-    let pane = 1;
-    if (this.model.indicators.rsi) {
-      this.rsiLine = this.addOscillator(theme.rsi, pane);
-      this.rsiLine.setData(linePoints(this.bars, this.rsiValues));
-      addGuides(this.rsiLine, [30, 70], theme.guide);
-      pane += 1;
-    }
-    if (this.model.indicators.stoch) {
-      this.stochK = this.addOscillator(theme.k, pane);
-      this.stochD = this.chart.addSeries(LineSeries, oscillatorOptions(theme.d), pane);
-      this.stochK.setData(linePoints(this.bars, this.stoch.k));
-      this.stochD.setData(linePoints(this.bars, this.stoch.d));
-      addGuides(this.stochK, [20, 80], theme.guide);
-      pane += 1;
-    }
-    if (this.model.indicators.stochRsi) {
-      this.stochRsiK = this.addOscillator(theme.k, pane);
-      this.stochRsiD = this.chart.addSeries(LineSeries, oscillatorOptions(theme.d), pane);
-      this.stochRsiK.setData(linePoints(this.bars, this.stochRsi.k));
-      this.stochRsiD.setData(linePoints(this.bars, this.stochRsi.d));
-      addGuides(this.stochRsiK, [20, 80], theme.guide);
-    }
+    this.mountIndicators(theme);
 
     const panes = this.chart.panes();
     panes[0]?.setStretchFactor(3.2);
@@ -279,59 +249,111 @@ export class ChartView {
       const up = this.effectiveType() === 'line' ? (prev ? bar.close >= prev.close : true) : bar.close >= bar.open;
       this.volume.update({ time, value: bar.volume, color: up ? theme.volumeUp : theme.volumeDown });
     }
-    const index = this.bars.length - 1;
-    this.updateOscillator(this.rsiLine, this.rsiValues, index, time);
-    this.updateOscillator(this.stochK, this.stoch.k, index, time);
-    this.updateOscillator(this.stochD, this.stoch.d, index, time);
-    this.updateOscillator(this.stochRsiK, this.stochRsi.k, index, time);
-    this.updateOscillator(this.stochRsiD, this.stochRsi.d, index, time);
+    this.refreshPlots(false);
   }
 
-  private updateOscillator(
-    series: ISeriesApi<'Line'> | null,
-    values: (number | null)[],
-    index: number,
-    time: UTCTimestamp,
-  ): void {
-    const value = values[index];
-    if (!series || value == null) return;
-    series.update({ time, value });
+  private mountIndicators(theme: ChartTheme): void {
+    this.plots = [];
+    if (!this.model || !this.price) return;
+    let pane = 1;
+    for (const instance of this.model.indicators) {
+      if (!instance.visible) continue;
+      const def = indicatorDef(instance.defId);
+      if (!def) continue;
+      const result = def.compute(this.bars, instance.params, instance.colors);
+      const paneIndex = def.kind === 'pane' ? pane : 0;
+      if (def.kind === 'pane') pane += 1;
+      let guided = false;
+      for (const series of result.series) {
+        const drawn = this.addPlot(series, paneIndex, theme, result.scale);
+        this.plots.push(drawn);
+        if (!guided && def.kind === 'pane' && result.guides.length && drawn.series.seriesType() === 'Line') {
+          addGuides(drawn.series as ISeriesApi<'Line'>, result.guides, theme.guide);
+          guided = true;
+        }
+      }
+      if (result.levels?.length) {
+        for (const level of result.levels) {
+          this.price.createPriceLine({
+            price: level.price,
+            color: theme.guide,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: level.title,
+          });
+        }
+      }
+    }
   }
 
-  private addOscillator(color: string, pane: number): ISeriesApi<'Line'> {
-    const series = this.chart.addSeries(LineSeries, oscillatorOptions(color), pane);
-    series.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0.12 } });
-    return series;
+  private addPlot(plot: PlotSeries, pane: number, theme: ChartTheme, scale?: { min: number; max: number }): DrawnPlot {
+    const style = plot.style ?? 'line';
+    if (style === 'histogram') {
+      const series = this.chart.addSeries(HistogramSeries, {
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+        priceLineVisible: false,
+        lastValueVisible: false,
+      }, pane);
+      series.setData(histogramPoints(plot, theme.down));
+      return { label: plot.label, series, color: plot.color, style: 'histogram', replace: false };
+    }
+    const series = this.chart.addSeries(LineSeries, {
+      color: plot.color,
+      lineWidth: 2,
+      lineVisible: style !== 'points',
+      pointMarkersVisible: style === 'points',
+      priceLineVisible: false,
+      lastValueVisible: pane > 0,
+      priceFormat: { type: 'price', precision: pane > 0 ? 2 : 4, minMove: pane > 0 ? 0.01 : 0.0001 },
+      autoscaleInfoProvider: scale ? () => ({ priceRange: { minValue: scale.min, maxValue: scale.max } }) : undefined,
+    }, pane);
+    series.setData(uniquePoints(plot.points));
+    if (pane > 0) series.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0.12 } });
+    return { label: plot.label, series, color: plot.color, style: 'line', replace: plot.key === 'zz' || plot.key === 'spanA' || plot.key === 'spanB' || plot.key === 'chikou' };
+  }
+
+  private refreshPlots(replaceAll: boolean): void {
+    if (!this.model) return;
+    const down = this.model.theme.down;
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    let cursor = 0;
+    for (const instance of this.model.indicators) {
+      if (!instance.visible) continue;
+      const def = indicatorDef(instance.defId);
+      if (!def) continue;
+      const result = def.compute(this.bars, instance.params, instance.colors);
+      for (const series of result.series) {
+        const drawn = this.plots[cursor];
+        cursor += 1;
+        if (!drawn) continue;
+        const points = uniquePoints(series.points);
+        if (drawn.style === 'histogram') {
+          const colored = points.map((point) => ({ ...point, color: point.value >= 0 ? series.color : down }));
+          if (replaceAll || drawn.replace || colored.length === 0) drawn.series.setData(colored);
+          else drawn.series.update(colored[colored.length - 1]);
+          continue;
+        }
+        if (replaceAll || drawn.replace || points.length === 0) {
+          drawn.series.setData(points);
+          continue;
+        }
+        const last = points[points.length - 1];
+        if (last) drawn.series.update(last);
+      }
+    }
+    if (range && this.plots.some((plot) => plot.replace)) this.chart.timeScale().setVisibleLogicalRange(range);
   }
 
   private clearSeries(): void {
-    for (const series of [
-      this.price,
-      this.volume,
-      this.rsiLine,
-      this.stochK,
-      this.stochD,
-      this.stochRsiK,
-      this.stochRsiD,
-    ]) {
-      if (series) this.chart.removeSeries(series);
-    }
+    for (const plot of this.plots) this.chart.removeSeries(plot.series);
+    this.plots = [];
+    if (this.price) this.chart.removeSeries(this.price);
+    if (this.volume) this.chart.removeSeries(this.volume);
     this.price = null;
     this.volume = null;
-    this.rsiLine = null;
-    this.stochK = null;
-    this.stochD = null;
-    this.stochRsiK = null;
-    this.stochRsiD = null;
     const panes = this.chart.panes();
     for (let i = panes.length - 1; i > 0; i -= 1) this.chart.removePane(i);
-  }
-
-  private computeIndicators(): void {
-    const closes = closesOf(this.bars);
-    this.rsiValues = this.model?.indicators.rsi ? rsi(closes, 14) : [];
-    this.stoch = this.model?.indicators.stoch ? stochastic(this.bars, 14, 3, 3) : { k: [], d: [] };
-    this.stochRsi = this.model?.indicators.stochRsi ? stochasticRsi(closes, 14, 14, 3, 3) : { k: [], d: [] };
   }
 
   private shownBars(): Bar[] {
@@ -367,25 +389,23 @@ export class ChartView {
     } else if (this.model.volumeKind === 'none') {
       row.append(piece('Vol', 'not provided'));
     }
-    const osc = document.createElement('div');
-    osc.className = 'legend-row';
-    const rsiValue = this.rsiValues[index];
-    if (rsiValue != null && this.model.indicators.rsi) osc.append(piece('RSI', rsiValue.toFixed(1)));
-    if (this.model.indicators.stoch) {
-      const k = this.stoch.k[index];
-      const d = this.stoch.d[index];
-      if (k != null) osc.append(piece('%K', k.toFixed(1)));
-      if (d != null) osc.append(piece('%D', d.toFixed(1)));
-    }
-    if (this.model.indicators.stochRsi) {
-      const k = this.stochRsi.k[index];
-      const d = this.stochRsi.d[index];
-      if (k != null) osc.append(piece('StochRSI %K', k.toFixed(1)));
-      if (d != null) osc.append(piece('StochRSI %D', d.toFixed(1)));
-    }
     this.legend.append(row);
-    if (osc.childNodes.length) this.legend.append(osc);
   }
+}
+
+interface DrawnPlot {
+  label: string;
+  series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'>;
+  color: string;
+  style: 'line' | 'histogram';
+  replace: boolean;
+}
+
+function histogramPoints(plot: PlotSeries, down: string): { time: UTCTimestamp; value: number; color: string }[] {
+  return uniquePoints(plot.points).map((point) => ({
+    ...point,
+    color: point.value >= 0 ? plot.color : down,
+  }));
 }
 
 function piece(label: string, value: string): HTMLElement {
@@ -398,6 +418,12 @@ function piece(label: string, value: string): HTMLElement {
   number.textContent = value;
   span.append(name, number);
   return span;
+}
+
+function uniquePoints(points: { time: number; value: number }[]): { time: UTCTimestamp; value: number }[] {
+  const map = new Map<number, number>();
+  for (const point of points) map.set(point.time, point.value);
+  return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time: stamp(time), value }));
 }
 
 function stamp(time: number): UTCTimestamp {
@@ -433,27 +459,6 @@ function volumePoints(bars: Bar[], type: ChartType, theme: ChartTheme): Histogra
     });
   }
   return points;
-}
-
-function linePoints(bars: Bar[], values: (number | null)[]): LineData[] {
-  const points: LineData[] = [];
-  for (let i = 0; i < bars.length; i += 1) {
-    const value = values[i];
-    if (value == null) continue;
-    points.push({ time: stamp(bars[i].time), value });
-  }
-  return points;
-}
-
-function oscillatorOptions(color: string) {
-  return {
-    color,
-    lineWidth: 2 as const,
-    priceLineVisible: false,
-    lastValueVisible: true,
-    autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
-    priceFormat: { type: 'price' as const, precision: 1, minMove: 0.1 },
-  };
 }
 
 function addGuides(series: ISeriesApi<'Line'>, prices: number[], color: string): void {

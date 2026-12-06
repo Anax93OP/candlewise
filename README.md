@@ -1,6 +1,6 @@
 # Candlewise
 
-Free, installable charts for one person. Candlesticks, line, and Heikin Ashi, with volume and RSI, Stochastic, and Stochastic RSI. No broker, no orders, no account.
+Free, installable charts for one person. Candlesticks, line, and Heikin Ashi, with volume and a searchable indicator library. No broker, no orders, no account.
 
 Market data stays in the browser (`localStorage` and IndexedDB). There is no Candlewise server.
 
@@ -24,6 +24,8 @@ Preview is at http://127.0.0.1:4173/candlewise/.
 ## Charts
 
 [TradingView Lightweight Charts™](https://www.tradingview.com/) Copyright (c) 2025 TradingView, Inc., Apache License 2.0. The required notice and link are in the app footer. Candlewise does not use that product's logo or name as its own brand.
+
+Indicators is a searchable list of overlays and panes. Add as many as you want, including more than one of the same study, then edit inputs and colors or hide and remove them. The layout is saved in this browser.
 
 ## Data
 

@@ -296,7 +296,16 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   border-radius: 14px;
   box-shadow: var(--shadow);
 }
+.sheet.sheet-bottom { width: min(640px, calc(100% - 24px)); max-height: min(82dvh, 760px); }
 .sheet[hidden], .backdrop[hidden] { display: none; }
+.indicator-dialog { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 16px; min-height: 0; }
+.indicator-dialog > input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+.indicator-results { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.indicator-active { overflow: auto; display: flex; flex-direction: column; gap: 8px; max-height: 42dvh; }
+.indicator-card { border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.indicator-title, .indicator-colors { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.indicator-card label { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.indicator-card input[type="number"] { width: 88px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
 .settings { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 16px; }
 .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .settings input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
@@ -309,6 +318,15 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   }
   .watch { display: none; }
+  .sheet.sheet-bottom {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-height: 78dvh;
+    border-radius: 16px 16px 0 0;
+  }
   .watch.drawer {
     display: flex;
     position: fixed;

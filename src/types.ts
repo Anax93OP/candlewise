@@ -54,12 +54,6 @@ export interface ApiKeys {
   alphaVantage: string;
 }
 
-export interface IndicatorToggles {
-  rsi: boolean;
-  stoch: boolean;
-  stochRsi: boolean;
-}
-
 export interface Quote {
   price: number;
   changePercent: number | null;
