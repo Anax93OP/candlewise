@@ -6,6 +6,7 @@ import { loadQuotes } from '../data/quotes';
 import { testAlphaVantage } from '../data/alphavantage';
 import { finnhubQuote } from '../data/finnhub';
 import { testTwelveData } from '../data/twelvedata';
+import { renderIndicatorDialog } from './indicator-dialog';
 import { refreshFuturesCatalog } from '../futures-catalog';
 import { refreshTrackedPerps, trackedMatchForListed } from '../tracked-perps';
 import { contractLabel, decimalsFor, displayTicker, escapeHtml, formatPct, formatPrice } from '../format';
@@ -23,7 +24,7 @@ export function startApp(root: HTMLElement): void {
   const prefs = loadPrefs();
   const quotes = new Map<string, Quote>();
   let symbol = symbolById(prefs.symbolId) ?? symbolById('crypto:BTCUSDT')!;
-  let sheet: 'watch' | 'settings' | null = null;
+  let sheet: 'watch' | 'settings' | 'indicators' | null = null;
   let searchOpen = false;
   let loadAbort = new AbortController();
   let liveAbort = new AbortController();
@@ -51,7 +52,7 @@ export function startApp(root: HTMLElement): void {
       <div class="toolbar">
         <div class="scroller" id="intervals" role="group" aria-label="Timeframe"></div>
         <div class="scroller" id="chart-types" role="group" aria-label="Chart type"></div>
-        <div class="scroller" id="indicators" role="group" aria-label="Indicators"></div>
+        <button type="button" id="indicators-btn" class="text-btn">Indicators</button>
         <button type="button" id="watch-toggle" class="text-btn">Watch</button>
         <div id="aux" class="aux" hidden></div>
         <div id="headline" class="headline" hidden></div>
@@ -82,7 +83,7 @@ export function startApp(root: HTMLElement): void {
   const searchResults = root.querySelector<HTMLElement>('#search-results')!;
   const intervalHost = root.querySelector<HTMLElement>('#intervals')!;
   const typeHost = root.querySelector<HTMLElement>('#chart-types')!;
-  const indicatorHost = root.querySelector<HTMLElement>('#indicators')!;
+  const indicatorBtn = root.querySelector<HTMLButtonElement>('#indicators-btn')!;
   const watchList = root.querySelector<HTMLElement>('#watch-list')!;
   const badge = root.querySelector<HTMLElement>('#badge')!;
   const overlay = root.querySelector<HTMLElement>('#overlay')!;
@@ -133,6 +134,10 @@ export function startApp(root: HTMLElement): void {
     persist();
     applyTheme(prefs.theme);
     chart.applyTheme(themeColors(prefs.theme));
+  });
+  indicatorBtn.addEventListener('click', () => openSheet('indicators'));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && sheet) closeSheet();
   });
   root.querySelector('#settings-btn')!.addEventListener('click', () => openSheet('settings'));
   root.querySelector('#nav-settings')!.addEventListener('click', () => openSheet('settings'));
@@ -198,37 +203,13 @@ export function startApp(root: HTMLElement): void {
         return button;
       }),
     );
-    indicatorHost.replaceChildren(
-      toggle('RSI 14', prefs.indicators.rsi, () => {
-        prefs.indicators.rsi = !prefs.indicators.rsi;
-      }),
-      toggle('Stoch 14 3 3', prefs.indicators.stoch, () => {
-        prefs.indicators.stoch = !prefs.indicators.stoch;
-      }),
-      toggle('Stoch RSI', prefs.indicators.stochRsi, () => {
-        prefs.indicators.stochRsi = !prefs.indicators.stochRsi;
-      }),
-    );
+    const visibleCount = prefs.indicators.filter((instance) => instance.visible).length;
+    indicatorBtn.textContent = visibleCount ? `Indicators ${visibleCount}` : 'Indicators';
     const watching = prefs.watchlist.includes(symbol.id);
     const watchBtn = root.querySelector<HTMLButtonElement>('#watch-toggle')!;
     watchBtn.textContent = watching ? 'In watchlist' : 'Add to watchlist';
     watchBtn.setAttribute('aria-pressed', String(watching));
     document.title = `${displayTicker(symbol)} · Candlewise`;
-  }
-
-  function toggle(label: string, on: boolean, flip: () => void): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.className = on ? 'on' : '';
-    button.setAttribute('aria-pressed', String(on));
-    button.addEventListener('click', () => {
-      flip();
-      persist();
-      renderControls();
-      pushModel(true);
-    });
-    return button;
   }
 
   function renderWatch(): void {
@@ -463,7 +444,7 @@ export function startApp(root: HTMLElement): void {
       ohlc: current.meta.ohlc,
       volumeKind: current.meta.volumeKind,
       digits,
-      indicators: { ...prefs.indicators },
+      indicators: prefs.indicators,
       theme: themeColors(prefs.theme),
     };
     chart.setModel(model, preserveRange);
@@ -524,7 +505,7 @@ export function startApp(root: HTMLElement): void {
     overlay.textContent = '';
   }
 
-  function openSheet(next: 'watch' | 'settings'): void {
+  function openSheet(next: 'watch' | 'settings' | 'indicators'): void {
     const watch = root.querySelector<HTMLElement>('#watch')!;
     if (next === 'watch') {
       const open = !watch.classList.contains('drawer');
@@ -536,7 +517,7 @@ export function startApp(root: HTMLElement): void {
       return;
     }
     watch.classList.remove('drawer');
-    sheet = sheet === 'settings' ? null : 'settings';
+    sheet = sheet === next ? null : next;
     paintSheet();
   }
 
@@ -547,10 +528,23 @@ export function startApp(root: HTMLElement): void {
   }
 
   function paintSheet(): void {
-    backdrop.hidden = sheet == null;
-    sheetEl.hidden = sheet !== 'settings';
+    const panel = sheet === 'settings' || sheet === 'indicators';
+    backdrop.hidden = sheet == null || sheet === 'watch';
+    sheetEl.hidden = !panel;
+    sheetEl.classList.toggle('sheet-bottom', sheet === 'indicators');
     sheetEl.replaceChildren();
     if (sheet === 'settings') sheetEl.append(settingsPanel());
+    if (sheet === 'indicators') {
+      const wrap = document.createElement('div');
+      renderIndicatorDialog(wrap, prefs.indicators, (next) => {
+        prefs.indicators = next;
+        persist();
+        renderControls();
+        pushModel(true);
+        paintSheet();
+      }, closeSheet);
+      sheetEl.append(wrap);
+    }
   }
 
   function settingsPanel(): HTMLElement {

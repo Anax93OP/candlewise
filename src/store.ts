@@ -1,4 +1,6 @@
-import type { Bar, ChartType, IndicatorToggles, Interval, ApiKeys } from './types';
+import { isInstance, makeInstance } from './indicator/defs';
+import type { IndicatorInstance } from './indicator/types';
+import type { Bar, ChartType, Interval, ApiKeys } from './types';
 import type { SeriesMeta } from './data/types';
 
 const PREFS_KEY = 'candlewise.v1';
@@ -8,7 +10,7 @@ export interface Prefs {
   symbolId: string;
   interval: Interval;
   chartType: ChartType;
-  indicators: IndicatorToggles;
+  indicators: IndicatorInstance[];
   watchlist: string[];
   keys: ApiKeys;
 }
@@ -20,7 +22,7 @@ export const DEFAULT_PREFS: Prefs = {
   symbolId: 'crypto:BTCUSDT',
   interval: '1h',
   chartType: 'candles',
-  indicators: { rsi: false, stoch: false, stochRsi: false },
+  indicators: [],
   watchlist: ['crypto:BTCUSDT', 'crypto:ETHUSDT', 'crypto:SOLUSDT', 'forex:EURUSD', 'commodity:XAUUSD'],
   keys: { twelveData: '', finnhub: '', alphaVantage: '' },
 };
@@ -35,11 +37,7 @@ export function loadPrefs(): Prefs {
       symbolId: typeof parsed.symbolId === 'string' ? parsed.symbolId : DEFAULT_PREFS.symbolId,
       interval: INTERVALS.has(parsed.interval as Interval) ? (parsed.interval as Interval) : DEFAULT_PREFS.interval,
       chartType: parsed.chartType === 'line' || parsed.chartType === 'heikin' ? parsed.chartType : 'candles',
-      indicators: {
-        rsi: Boolean(parsed.indicators?.rsi),
-        stoch: Boolean(parsed.indicators?.stoch),
-        stochRsi: Boolean(parsed.indicators?.stochRsi),
-      },
+      indicators: normalizeIndicators(parsed.indicators),
       watchlist: Array.isArray(parsed.watchlist)
         ? parsed.watchlist.filter((id): id is string => typeof id === 'string').slice(0, 100)
         : DEFAULT_PREFS.watchlist.slice(),
@@ -66,6 +64,35 @@ interface CacheRecord {
 
 const DB_NAME = 'candlewise';
 const STORE = 'series';
+
+function normalizeIndicators(raw: unknown): IndicatorInstance[] {
+  if (Array.isArray(raw)) {
+    return raw.filter(isInstance).slice(0, 40).map((instance) => ({
+      ...instance,
+      visible: instance.visible !== false,
+      params: { ...instance.params },
+      colors: { ...instance.colors },
+    }));
+  }
+  if (raw && typeof raw === 'object') {
+    const old = raw as { rsi?: boolean; stoch?: boolean; stochRsi?: boolean };
+    const migrated: IndicatorInstance[] = [];
+    if (old.rsi) {
+      const instance = makeInstance('rsi');
+      if (instance) migrated.push(instance);
+    }
+    if (old.stoch) {
+      const instance = makeInstance('stoch');
+      if (instance) migrated.push(instance);
+    }
+    if (old.stochRsi) {
+      const instance = makeInstance('stochrsi');
+      if (instance) migrated.push(instance);
+    }
+    return migrated;
+  }
+  return [];
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
