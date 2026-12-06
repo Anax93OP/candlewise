@@ -1,1 +1,48 @@
-# candlewise
+# Candlewise
+
+Free, installable charts for one person. Candlesticks, line, and Heikin Ashi, with volume and RSI, Stochastic, and Stochastic RSI. No broker, no orders, no account.
+
+Market data stays in the browser (`localStorage` and IndexedDB). There is no Candlewise server.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173/. Production build uses the GitHub Pages base path `/candlewise/`:
+
+```bash
+npm test
+npm run build
+npm run preview
+```
+
+Preview is at http://127.0.0.1:4173/candlewise/.
+
+## Charts
+
+[TradingView Lightweight Charts™](https://www.tradingview.com/) Copyright (c) 2025 TradingView, Inc., Apache License 2.0. The required notice and link are in the app footer. Candlewise does not use that product's logo or name as its own brand.
+
+## Data
+
+Only sources that answer a browser `fetch` (CORS) are used. If a feed is missing, the chart says so. Nothing is filled in with sample prices.
+
+| Market | Source | Freshness |
+| --- | --- | --- |
+| Crypto | Binance public market data (`data-api.binance.vision`) with a live kline websocket. If that fails: Bybit, then OKX, then Coinbase (1m, 5m, 15m, 1h, 1D), then Kraken (no monthly). | Live while the socket is connected. |
+| Forex | [biquote](https://biquote.io/) indicative mid prices, no key. Fallback: a Twelve Data or Alpha Vantage key, then Frankfurter reference rates on 1D / 1W / 1M only (close, not OHLC). | Live when the FX session is open. **Market closed** on the weekend. Tick volume, not exchange volume. |
+| Gold, silver, platinum, palladium, WTI, Brent, copper | biquote indicative candles. If gold candles fail, a single spot print from gold-api.com is quoted in the error and is not drawn as a candle. | Same session rules as forex. |
+| US stocks | No keyless browser source. Yahoo, Nasdaq, and Stooq block cross-origin reads. Paste a free [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key (end of day, about 25 requests/day) or [Twelve Data](https://twelvedata.com/) key (free Basic: US stocks and forex, not commodities). [Finnhub](https://finnhub.io/register)'s free plan returns a quote; candle history is refused and shown as an error. | End of day, or whatever delay the key's payload timestamps show. |
+| Pakistan (PSX) | No free feed this browser can read. `dps.psx.com.pk` does not send CORS headers. | Not available. |
+
+Optional keys are typed into Settings and stored only in `localStorage`.
+
+## Install and hosting
+
+The app is a PWA (manifest, icons, service worker for the app shell). API responses are not cached by the service worker. A failed request can still show the last candles saved in IndexedDB, labeled **Cached · not live**.
+
+GitHub Pages deploys from `.github/workflows/pages.yml` on every push to `main`. The site URL is https://anax93op.github.io/candlewise/.
+
+In the repository settings, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow cannot change that setting by itself.
