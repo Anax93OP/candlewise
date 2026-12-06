@@ -9,8 +9,9 @@ export type FuturesTenor = 'perp' | 'month' | 'next-month' | 'quarter' | 'next-q
 export interface FuturesRoute {
   margin: 'usdt' | 'coin';
   binance?: { market: 'usdm' | 'coinm'; symbol: string };
+  bitget?: { symbol: string };
   bybit?: { category: 'linear' | 'inverse'; symbol: string };
-  okx: { instId: string };
+  okx?: { instId: string };
 }
 
 export type ChartType = 'candles' | 'line' | 'heikin';
@@ -22,10 +23,14 @@ export interface SymbolInfo {
   name: string;
   /** Decimal places for non-crypto quotes. Crypto precision follows the price. */
   digits: number;
-  group: 'Crypto' | 'Forex' | 'Metals & energy' | 'US stocks' | 'Pakistan' | 'Listed futures';
+  group: 'Crypto' | 'Forex' | 'Metals & energy' | 'US stocks' | 'Pakistan' | 'Listed futures' | 'Tracked perps';
   /** Omitted on spot and on listed contracts that have no feed. */
   contract?: ContractKind;
   tenor?: FuturesTenor;
+  /** Phrase such as "tracks gold". Set on crypto-exchange perps of traditional assets. */
+  tracks?: string;
+  /** Venues that list this perp, in the order they are tried. */
+  perpVenues?: string[];
   /** Unix seconds. Set for delivery contracts. */
   expiry?: number;
   route?: FuturesRoute;

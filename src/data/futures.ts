@@ -1,8 +1,10 @@
 import type { Bar, Interval, SymbolInfo } from '../types';
 import { decimalsFor, formatPrice } from '../format';
 import { finite, getJson } from './http';
+import { loadBitget } from './bitget';
 import { loadBybit } from './bybit';
 import { loadOkx } from './okx';
+import { trackedHeadline } from '../tracked-perps';
 import { openSocket } from './socket';
 import type { LoadedSeries } from './types';
 
@@ -27,10 +29,24 @@ export async function loadFutures(symbol: SymbolInfo, interval: Interval, signal
     try {
       const loaded = await loadBinanceFutures(route.binance.market, route.binance.symbol, interval, signal);
       loaded.meta.aux = await auxBinance(route.binance.market, route.binance.symbol, perp, signal);
-      return loaded;
+      return decorate(loaded, symbol, 'Binance');
     } catch (error) {
       if (signal.aborted) throw error;
       errors.push(`Binance futures: ${error instanceof Error ? error.message : 'failed'}`);
+    }
+  }
+  if (route.bitget) {
+    try {
+      const loaded = await loadBitget(
+        route.bitget.symbol,
+        interval,
+        signal,
+        `Bitget USDT-M perpetual. ${symbol.tracks ?? 'Crypto-exchange contract.'} This is not the stock, ETF, or CME/COMEX future. Exchange volume.`,
+      );
+      return decorate(loaded, symbol, 'Bitget');
+    } catch (error) {
+      if (signal.aborted) throw error;
+      errors.push(`Bitget: ${error instanceof Error ? error.message : 'failed'}`);
     }
   }
   if (route.bybit) {
@@ -44,26 +60,34 @@ export async function loadFutures(symbol: SymbolInfo, interval: Interval, signal
         `Bybit ${route.bybit.category} futures (${kind}). Exchange volume.`,
       );
       loaded.meta.aux = await auxBybit(route.bybit.category, route.bybit.symbol, perp, signal);
-      return loaded;
+      return decorate(loaded, symbol, 'Bybit');
     } catch (error) {
       if (signal.aborted) throw error;
       errors.push(`Bybit futures: ${error instanceof Error ? error.message : 'failed'}`);
     }
   }
-  try {
-    const kind = route.margin === 'usdt' ? 'USDT-margined' : 'coin-margined';
-    const loaded = await loadOkx(route.okx.instId, interval, signal, {
-      instId: route.okx.instId,
-      sourceName: 'OKX futures',
-      detail: `OKX futures (${kind}). Public candles. Volume is exchange contract size. Binance futures and Bybit are tried first when they respond.`,
-    });
-    loaded.meta.aux = await auxOkx(route.okx.instId, perp, signal);
-    return loaded;
-  } catch (error) {
-    if (signal.aborted) throw error;
-    errors.push(`OKX futures: ${error instanceof Error ? error.message : 'failed'}`);
+  if (route.okx) {
+    try {
+      const kind = route.margin === 'usdt' ? 'USDT-margined' : 'coin-margined';
+      const loaded = await loadOkx(symbol.ticker, interval, signal, {
+        instId: route.okx.instId,
+        sourceName: 'OKX futures',
+        detail: `OKX futures (${kind}). ${symbol.tracks ?? 'Public candles.'} Volume is exchange contract size. Binance, Bitget, and Bybit are tried first when they respond.`,
+      });
+      loaded.meta.aux = await auxOkx(route.okx.instId, perp, signal);
+      return decorate(loaded, symbol, 'OKX');
+    } catch (error) {
+      if (signal.aborted) throw error;
+      errors.push(`OKX futures: ${error instanceof Error ? error.message : 'failed'}`);
+    }
   }
   throw new Error(`No futures feed returned ${symbol.ticker} ${interval} candles.\n${errors.join('\n')}`);
+}
+
+function decorate(loaded: LoadedSeries, symbol: SymbolInfo, venue: string): LoadedSeries {
+  const line = trackedHeadline(symbol, venue);
+  if (line) loaded.meta.headline = line;
+  return loaded;
 }
 
 async function loadBinanceFutures(
@@ -220,7 +244,7 @@ export async function futuresQuotes(
     if (row.instId) byInst.set(row.instId, row);
   }
   for (const symbol of symbols) {
-    const instId = symbol.route?.okx.instId;
+    const instId = symbol.route?.okx?.instId;
     const row = instId ? byInst.get(instId) : undefined;
     const price = finite(row?.last);
     const open = finite(row?.open24h);

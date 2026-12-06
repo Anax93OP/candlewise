@@ -34,6 +34,7 @@ export function formatVolume(value: number): string {
 
 export function contractLabel(symbol: SymbolInfo): string | null {
   if (symbol.unavailable) return 'No free feed';
+  if (symbol.perpVenues?.length) return `Perp · ${symbol.perpVenues.join(' · ')}`;
   if (symbol.contract === 'perp') return 'Perp';
   if (symbol.contract === 'delivery' && symbol.expiry) {
     const prefix = symbol.tenor === 'month' || symbol.tenor === 'next-month' ? 'Monthly' : 'Quarterly';

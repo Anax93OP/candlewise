@@ -7,6 +7,7 @@ import { testAlphaVantage } from '../data/alphavantage';
 import { finnhubQuote } from '../data/finnhub';
 import { testTwelveData } from '../data/twelvedata';
 import { refreshFuturesCatalog } from '../futures-catalog';
+import { refreshTrackedPerps, trackedMatchForListed } from '../tracked-perps';
 import { contractLabel, decimalsFor, displayTicker, escapeHtml, formatPct, formatPrice } from '../format';
 import { INTERVALS } from '../intervals';
 import { loadPrefs, savePrefs, type Prefs } from '../store';
@@ -53,6 +54,7 @@ export function startApp(root: HTMLElement): void {
         <div class="scroller" id="indicators" role="group" aria-label="Indicators"></div>
         <button type="button" id="watch-toggle" class="text-btn">Watch</button>
         <div id="aux" class="aux" hidden></div>
+        <div id="headline" class="headline" hidden></div>
         <div id="badge" class="badge" title=""></div>
       </div>
       <aside class="watch" id="watch">
@@ -98,7 +100,7 @@ export function startApp(root: HTMLElement): void {
   renderWatch();
   void refreshQuotes();
   void openSymbol(symbol, false);
-  void refreshFuturesCatalog()
+  void Promise.all([refreshFuturesCatalog(), refreshTrackedPerps()])
     .then(() => {
       if (searchOpen) renderSearch(searchInput.value);
       renderWatch();
@@ -403,6 +405,7 @@ export function startApp(root: HTMLElement): void {
     badge.textContent = 'Loading';
     badge.title = '';
     setAux(undefined);
+    setHeadline(undefined);
     try {
       const loaded = await loadSeries(item, prefs.interval, prefs.keys, signal);
       if (signal.aborted) return;
@@ -410,6 +413,7 @@ export function startApp(root: HTMLElement): void {
       hideOverlay();
       setBadge(loaded.meta.sourceName, loaded.meta.label, loaded.meta.detail);
       setAux(loaded.meta.aux);
+      setHeadline(loaded.meta.headline);
       renderControls();
       pushModel(preserveRange);
       liveAbort = new AbortController();
@@ -434,7 +438,15 @@ export function startApp(root: HTMLElement): void {
       if (signal.aborted) return;
       current = null;
       const message = error instanceof Error ? error.message : 'Could not load this symbol.';
-      showOverlay(message);
+      const tracked = symbol.market === 'listed' ? trackedMatchForListed(symbol.ticker) : undefined;
+      if (tracked) {
+        showTrackedOverlay(message, {
+          label: `Open ${tracked.ticker} perpetual instead`,
+          run: () => void selectSymbol(tracked),
+        });
+      } else {
+        showOverlay(message);
+      }
       badge.textContent = error instanceof FeedUnavailable ? 'No feed' : 'Unavailable';
       badge.title = message;
       chart.setModel(emptyModel(), false);
@@ -473,6 +485,27 @@ export function startApp(root: HTMLElement): void {
     const aux = root.querySelector<HTMLElement>('#aux')!;
     aux.hidden = !text;
     aux.textContent = text ?? '';
+  }
+
+  function setHeadline(text: string | undefined): void {
+    const headline = root.querySelector<HTMLElement>('#headline')!;
+    headline.hidden = !text;
+    headline.textContent = text ?? '';
+  }
+
+  function showTrackedOverlay(message: string, action?: { label: string; run: () => void }): void {
+    overlay.hidden = false;
+    overlay.replaceChildren();
+    const text = document.createElement('p');
+    text.textContent = message;
+    overlay.append(text);
+    if (!action) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'text-btn';
+    button.textContent = action.label;
+    button.addEventListener('click', () => action.run());
+    overlay.append(button);
   }
 
   function setBadge(source: string, label: string, detail: string): void {

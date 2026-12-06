@@ -78,7 +78,7 @@ Checked from here:
 - CME Group's quote API returned 403 and no CORS header.
 - Nasdaq's quote API rejected assetclass=futures and sends no CORS header.
 - biquote returned 404 for ES, GC, and 6E. It does publish CFD index quotes such as USTEC and US500. Those are not CME contracts, so they are not shown as ES or NQ.
-- OKX lists crypto-margined gold and index products (XAU-USD_UM, US500, US100). Those are not COMEX GC, COMEX SI, or CME ES/NQ, so they are not substituted.
+- Crypto exchanges list USDT perpetuals that track gold, silver, indexes, and currencies. Those are not relabeled as GC, SI, ES, or NQ. When one of those perps is listed, the panel offers to open it.
 - Twelve Data and Finnhub answer the browser but reject calls with no API key. No keyless candle for these symbols was found.
 
 Nothing is drawn.`;

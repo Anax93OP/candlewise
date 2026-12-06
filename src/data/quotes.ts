@@ -1,5 +1,6 @@
 import type { Quote, SymbolInfo } from '../types';
 import { biquoteQuotes } from './biquote';
+import { bitgetQuoteMap } from './bitget';
 import { futuresQuotes } from './futures';
 import { finite, getJson } from './http';
 
@@ -25,6 +26,14 @@ export async function loadQuotes(symbols: SymbolInfo[], signal: AbortSignal): Pr
   for (const symbol of crypto) {
     const quote = cryptoMap.get(symbol.ticker);
     if (quote) quotes.set(symbol.id, quote);
+  }
+  if (futures.some((symbol) => symbol.route?.bitget)) {
+    const bitget = await bitgetQuoteMap(signal).catch(() => new Map());
+    for (const symbol of futures) {
+      if (!symbol.route?.bitget) continue;
+      const row = bitget.get(symbol.route.bitget.symbol);
+      if (row) futuresMap.set(symbol.id, row);
+    }
   }
   for (const [id, quote] of futuresMap) {
     quotes.set(id, { ...quote, closed: false });

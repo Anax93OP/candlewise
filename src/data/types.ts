@@ -10,6 +10,8 @@ export interface SeriesMeta {
   ohlc: boolean;
   /** Mark price and funding, when the same venue published them. */
   aux?: string;
+  /** Visible title such as "XAU/USDT perpetual on Bitget (tracks gold)". */
+  headline?: string;
 }
 
 export type LiveEvent =

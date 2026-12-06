@@ -18,7 +18,7 @@ describe('symbolFromOkx', () => {
     expect(symbol?.tenor).toBe('quarter');
     expect(symbol?.ticker).toBe('BTC/USDT');
     expect(symbol?.route?.binance).toEqual({ market: 'usdm', symbol: 'BTCUSDT_270326' });
-    expect(symbol?.route?.okx.instId).toBe('BTC-USD_UM-270326');
+    expect(symbol?.route?.okx?.instId).toBe('BTC-USD_UM-270326');
     expect(symbol?.route?.margin).toBe('usdt');
     expect(contractLabel(symbol!)).toBe('Quarterly · 26 Mar 2027');
   });
