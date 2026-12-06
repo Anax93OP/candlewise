@@ -14,6 +14,8 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import { DrawingController } from '../draw/controller';
+import type { DrawState, DrawTool, Drawing } from '../draw/types';
 import { formatPrice, formatTick, formatUtc, formatVolume } from '../format';
 import { indicatorDef } from '../indicator/defs';
 import type { IndicatorInstance, PlotSeries } from '../indicator/types';
@@ -90,6 +92,7 @@ export class ChartView {
   private plots: DrawnPlot[] = [];
   private indexByTime = new Map<number, number>();
   private legend: HTMLElement;
+  private draw: DrawingController;
 
   constructor(host: HTMLElement, legend: HTMLElement, theme: ChartTheme) {
     this.legend = legend;
@@ -123,6 +126,7 @@ export class ChartView {
       crosshair: { mode: CrosshairMode.Normal },
       handleScroll: { vertTouchDrag: false },
     });
+    this.draw = new DrawingController(this.chart, host, () => this.price, () => this.shownBars());
     this.chart.subscribeCrosshairMove((param) => {
       if (!this.model) return;
       const time = typeof param.time === 'number' ? param.time : null;
@@ -166,7 +170,44 @@ export class ChartView {
   }
 
   destroy(): void {
+    this.draw.detach();
     this.chart.remove();
+  }
+
+  armDrawings(symbolId: string): void {
+    this.draw.arm(symbolId);
+  }
+
+  showDrawings(symbolId: string, drawings: Drawing[]): void {
+    this.draw.show(symbolId, drawings);
+  }
+
+  onDrawings(listener: (state: DrawState) => void): void {
+    this.draw.onChange(listener);
+  }
+
+  setDrawTool(tool: DrawTool): void {
+    this.draw.setTool(tool);
+  }
+
+  setDrawMagnet(on: boolean): void {
+    this.draw.setMagnet(on);
+  }
+
+  setDrawColor(color: string): void {
+    this.draw.setColor(color);
+  }
+
+  setDrawLabel(label: string): void {
+    this.draw.setLabel(label);
+  }
+
+  deleteSelectedDrawing(): void {
+    this.draw.removeSelected();
+  }
+
+  clearDrawings(): void {
+    this.draw.clear();
   }
 
   private rebuild(preserveRange: boolean): void {
@@ -222,6 +263,7 @@ export class ChartView {
     }
 
     this.mountIndicators(theme);
+    if (this.price) this.draw.attach(this.price);
 
     const panes = this.chart.panes();
     panes[0]?.setStretchFactor(3.2);
@@ -346,6 +388,7 @@ export class ChartView {
   }
 
   private clearSeries(): void {
+    this.draw.detach();
     for (const plot of this.plots) this.chart.removeSeries(plot.series);
     this.plots = [];
     if (this.price) this.chart.removeSeries(this.price);
