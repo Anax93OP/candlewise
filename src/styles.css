@@ -115,6 +115,26 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   padding: 8px 12px;
 }
 .search-row:hover { background: var(--panel-2); }
+.tag {
+  display: inline-block;
+  margin: 0 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+}
+.tag.warn { color: var(--down); }
+.aux, .headline {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.headline { overflow: hidden; text-overflow: ellipsis; max-width: 36%; }
+.overlay { gap: 12px; }
+.overlay p { margin: 0; max-width: 62ch; }
 
 .toolbar {
   display: flex;
@@ -318,6 +338,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   #intervals { flex: 1 0 100%; }
   #watch-toggle { display: none; }
   .badge { margin-left: auto; max-width: none; }
+  .aux, .headline { flex: 1 0 100%; max-width: none; white-space: normal; }
   .legend { right: 72px; font-size: 11px; }
 }
 

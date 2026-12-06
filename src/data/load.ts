@@ -7,6 +7,7 @@ import { loadBinance } from './binance';
 import { loadBiquote } from './biquote';
 import { loadBybit } from './bybit';
 import { coinbaseSupports, loadCoinbase } from './coinbase';
+import { loadFutures } from './futures';
 import { loadFinnhub, finnhubQuote } from './finnhub';
 import { loadFrankfurter } from './frankfurter';
 import { getJson, isAbort } from './http';
@@ -51,6 +52,8 @@ async function loadFresh(
   keys: ApiKeys,
   signal: AbortSignal,
 ): Promise<LoadedSeries> {
+  if (symbol.unavailable) throw new FeedUnavailable(symbol.unavailable);
+  if (symbol.contract === 'perp' || symbol.contract === 'delivery') return loadFutures(symbol, interval, signal);
   if (symbol.market === 'crypto') return loadCrypto(symbol.ticker, interval, signal);
   if (symbol.market === 'us-stock') return loadStock(symbol.ticker, interval, keys, signal);
   return loadIndicative(symbol, interval, keys, signal);

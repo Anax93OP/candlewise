@@ -6,7 +6,9 @@ import { loadQuotes } from '../data/quotes';
 import { testAlphaVantage } from '../data/alphavantage';
 import { finnhubQuote } from '../data/finnhub';
 import { testTwelveData } from '../data/twelvedata';
-import { decimalsFor, displayTicker, escapeHtml, formatPct, formatPrice } from '../format';
+import { refreshFuturesCatalog } from '../futures-catalog';
+import { refreshTrackedPerps, trackedMatchForListed } from '../tracked-perps';
+import { contractLabel, decimalsFor, displayTicker, escapeHtml, formatPct, formatPrice } from '../format';
 import { INTERVALS } from '../intervals';
 import { loadPrefs, savePrefs, type Prefs } from '../store';
 import type { ChartType, Quote, SymbolInfo } from '../types';
@@ -51,6 +53,8 @@ export function startApp(root: HTMLElement): void {
         <div class="scroller" id="chart-types" role="group" aria-label="Chart type"></div>
         <div class="scroller" id="indicators" role="group" aria-label="Indicators"></div>
         <button type="button" id="watch-toggle" class="text-btn">Watch</button>
+        <div id="aux" class="aux" hidden></div>
+        <div id="headline" class="headline" hidden></div>
         <div id="badge" class="badge" title=""></div>
       </div>
       <aside class="watch" id="watch">
@@ -96,6 +100,12 @@ export function startApp(root: HTMLElement): void {
   renderWatch();
   void refreshQuotes();
   void openSymbol(symbol, false);
+  void Promise.all([refreshFuturesCatalog(), refreshTrackedPerps()])
+    .then(() => {
+      if (searchOpen) renderSearch(searchInput.value);
+      renderWatch();
+    })
+    .catch(() => undefined);
   window.setInterval(() => void refreshQuotes(), 15_000);
 
   searchInput.addEventListener('input', () => {
@@ -243,6 +253,13 @@ export function startApp(root: HTMLElement): void {
       const ticker = document.createElement('span');
       ticker.className = 'ticker';
       ticker.textContent = displayTicker(item);
+      const tagText = item.contract === 'perp' || item.contract === 'delivery' || item.unavailable ? contractLabel(item) : null;
+      if (tagText) {
+        const tag = document.createElement('span');
+        tag.className = item.unavailable ? 'tag warn' : 'tag';
+        tag.textContent = tagText;
+        ticker.append(tag);
+      }
       const name = document.createElement('span');
       name.className = 'name';
       name.textContent = item.name;
@@ -279,7 +296,8 @@ export function startApp(root: HTMLElement): void {
       if (!quote) {
         const pending = document.createElement('span');
         pending.className = 'muted';
-        pending.textContent = '…';
+        const item = symbolById(node.dataset.quote ?? '');
+        pending.textContent = item?.unavailable ? 'No feed' : '…';
         node.append(pending);
         continue;
       }
@@ -340,6 +358,13 @@ export function startApp(root: HTMLElement): void {
       row.className = 'search-row';
       const label = document.createElement('span');
       label.innerHTML = `<strong>${escapeHtml(displayTicker(item))}</strong> <span class="muted">${escapeHtml(item.name)}</span>`;
+      const tagText = contractLabel(item);
+      if (tagText) {
+        const tag = document.createElement('span');
+        tag.className = item.unavailable ? 'tag warn' : 'tag';
+        tag.textContent = tagText;
+        label.prepend(tag);
+      }
       row.append(label);
       row.addEventListener('click', () => void selectSymbol(item));
       searchResults.append(row);
@@ -379,12 +404,16 @@ export function startApp(root: HTMLElement): void {
     showOverlay('Loading ' + displayTicker(item) + '…');
     badge.textContent = 'Loading';
     badge.title = '';
+    setAux(undefined);
+    setHeadline(undefined);
     try {
       const loaded = await loadSeries(item, prefs.interval, prefs.keys, signal);
       if (signal.aborted) return;
       current = loaded;
       hideOverlay();
       setBadge(loaded.meta.sourceName, loaded.meta.label, loaded.meta.detail);
+      setAux(loaded.meta.aux);
+      setHeadline(loaded.meta.headline);
       renderControls();
       pushModel(preserveRange);
       liveAbort = new AbortController();
@@ -409,7 +438,15 @@ export function startApp(root: HTMLElement): void {
       if (signal.aborted) return;
       current = null;
       const message = error instanceof Error ? error.message : 'Could not load this symbol.';
-      showOverlay(message);
+      const tracked = symbol.market === 'listed' ? trackedMatchForListed(symbol.ticker) : undefined;
+      if (tracked) {
+        showTrackedOverlay(message, {
+          label: `Open ${tracked.ticker} perpetual instead`,
+          run: () => void selectSymbol(tracked),
+        });
+      } else {
+        showOverlay(message);
+      }
       badge.textContent = error instanceof FeedUnavailable ? 'No feed' : 'Unavailable';
       badge.title = message;
       chart.setModel(emptyModel(), false);
@@ -442,6 +479,33 @@ export function startApp(root: HTMLElement): void {
       indicators: prefs.indicators,
       theme: themeColors(prefs.theme),
     };
+  }
+
+  function setAux(text: string | undefined): void {
+    const aux = root.querySelector<HTMLElement>('#aux')!;
+    aux.hidden = !text;
+    aux.textContent = text ?? '';
+  }
+
+  function setHeadline(text: string | undefined): void {
+    const headline = root.querySelector<HTMLElement>('#headline')!;
+    headline.hidden = !text;
+    headline.textContent = text ?? '';
+  }
+
+  function showTrackedOverlay(message: string, action?: { label: string; run: () => void }): void {
+    overlay.hidden = false;
+    overlay.replaceChildren();
+    const text = document.createElement('p');
+    text.textContent = message;
+    overlay.append(text);
+    if (!action) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'text-btn';
+    button.textContent = action.label;
+    button.addEventListener('click', () => action.run());
+    overlay.append(button);
   }
 
   function setBadge(source: string, label: string, detail: string): void {

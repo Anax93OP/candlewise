@@ -1,3 +1,5 @@
+import { findFuturesSymbol, futuresPool, listedFutures } from './futures-catalog';
+import { findTracked, trackedPool } from './tracked-perps';
 import type { Market, SymbolInfo } from './types';
 
 const crypto: Array<[string, string]> = [
@@ -176,7 +178,7 @@ export const CATALOG: SymbolInfo[] = [
 const byId = new Map(CATALOG.map((symbol) => [symbol.id, symbol]));
 
 export function symbolById(id: string): SymbolInfo | null {
-  return byId.get(id) ?? customCrypto(id);
+  return byId.get(id) ?? findFuturesSymbol(id) ?? findTracked(id) ?? customCrypto(id);
 }
 
 export function customCrypto(id: string): SymbolInfo | null {
@@ -194,22 +196,34 @@ export function customCrypto(id: string): SymbolInfo | null {
   };
 }
 
+function searchable(): SymbolInfo[] {
+  return [...CATALOG, ...futuresPool(), ...trackedPool(), ...listedFutures];
+}
+
+function contractRank(symbol: SymbolInfo): number {
+  if (symbol.unavailable) return 4;
+  if ((symbol.contract ?? 'spot') === 'spot') return 0;
+  if (symbol.contract === 'perp') return 1;
+  return 2;
+}
+
 export function searchSymbols(query: string): SymbolInfo[] {
   const q = query.trim().toLowerCase().replace(/[\s/_-]/g, '');
   if (!q) return CATALOG.slice(0, 12);
-  const scored = CATALOG.map((symbol) => ({ symbol, score: scoreSymbol(symbol, q) }))
+  const scored = searchable().map((symbol) => ({ symbol, score: scoreSymbol(symbol, q) }))
     .filter((row) => row.score > 0)
-    .sort((a, b) => b.score - a.score || a.symbol.ticker.localeCompare(b.symbol.ticker));
-  const results = scored.slice(0, 30).map((row) => row.symbol);
+    .sort((a, b) => b.score - a.score || contractRank(a.symbol) - contractRank(b.symbol) || a.symbol.ticker.localeCompare(b.symbol.ticker));
+  const results = scored.slice(0, 40).map((row) => row.symbol);
   const lookup = lookupTicker(q);
-  if (lookup && !results.some((symbol) => symbol.id === lookup.id)) {
+  const trackedHit = results.some((symbol) => symbol.id.startsWith('track:'));
+  if (lookup && !trackedHit && !results.some((symbol) => symbol.id === lookup.id)) {
     if (results.length === 0 || q.endsWith('usdt')) results.unshift(lookup);
   }
   return results;
 }
 
 function scoreSymbol(symbol: SymbolInfo, q: string): number {
-  const ticker = symbol.ticker.toLowerCase();
+  const ticker = symbol.ticker.toLowerCase().replace(/[\s/_-]/g, '');
   const name = symbol.name.toLowerCase().replace(/[\s/_-]/g, '');
   if (ticker === q || name === q) return 100;
   if (ticker.startsWith(q)) return 80;
